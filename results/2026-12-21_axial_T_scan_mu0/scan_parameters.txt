@@ -1,0 +1,12 @@
+Axial temperature scan from 10 to 55 MeV with step 5 MeV
+Chemical potential: 0 MeV
+Quark mass: 9
+Lambda1: 7.438
+Frequency range: 700 to 2400 MeV
+Frequency points: 1700
+Load cached spectra if exists: False
+Started at: 2026-12-21 04:41:17
+
+Completed at: 2026-12-21 04:41:31
+Total peaks found: 24
+Spectrum plots saved in: /home/user/meson-melting-holographic-qcd/mu_g_440/axial_temperature_scan/spectrum_plots
