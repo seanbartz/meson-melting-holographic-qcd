@@ -788,7 +788,8 @@ def load_cached_data(T, mu, mq, lambda1, gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DE
     spectral solver (SPECTRAL_SOLVER_VERSION and chiral SOLVER_SCHEME in the params file)
     and, if ``settings`` is given (dict with any of ui, uf, wi, wf, wcount, branch), were
     computed with the same settings.  Returns (ws, BAs, peakws, peakBAs, mug, sigma) or None.
-    The cached peak widths are left in last_peak_fwhm (NaN for caches written without them).
+    The cached peak widths are left in last_peak_fwhm; a cache written without them is
+    treated as missing, so the widths are recomputed rather than returned as NaN.
     """
     data_dir, spectral_filename, peaks_filename, params_filename = _spectral_data_paths(T, mu, mq, lambda1, gamma, lambda4)
     if not all(os.path.exists(fn) for fn in (spectral_filename, peaks_filename, params_filename)):
@@ -810,14 +811,16 @@ def load_cached_data(T, mu, mq, lambda1, gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DE
 
     spectral_data = pd.read_csv(spectral_filename)
     peaks_data = pd.read_csv(peaks_filename)
+    if 'peak_fwhm' not in peaks_data:
+        print(f"Ignoring cache {peaks_filename}: it has no peak widths (recomputing)")
+        return None
 
     ws = spectral_data['omega'].to_numpy()
     BAs = spectral_data['spectral_function_real'].to_numpy() + 1j * spectral_data['spectral_function_imag'].to_numpy()
     peakws = peaks_data['peak_omega'].to_numpy()
     peakBAs = peaks_data['peak_spectral_function_real'].to_numpy() + 1j * peaks_data['peak_spectral_function_imag'].to_numpy()
     global last_peak_fwhm
-    last_peak_fwhm = (peaks_data['peak_fwhm'].to_numpy(dtype=float) if 'peak_fwhm' in peaks_data
-                      else np.full(len(peakws), np.nan))
+    last_peak_fwhm = peaks_data['peak_fwhm'].to_numpy(dtype=float)
 
     mug = float(params_data['mu_g'].iloc[0])
     sigma = float(params_data['sigma'].iloc[0]) if 'sigma' in params_data else np.nan
@@ -882,7 +885,8 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
          mq_tolerance_value=0.01, wi_value=700, wf_value=2400,
          wcount_value=1700, wresolution_value=0.01, ui_value=1e-2, uf_value=1-1e-4,
          expected_peaks=None, show_plot=True, load_if_exists=False,
-         gamma_value=GAMMA_DEFAULT, lambda4_value=LAMBDA4_DEFAULT, branch='stable'):
+         gamma_value=GAMMA_DEFAULT, lambda4_value=LAMBDA4_DEFAULT, branch='stable',
+         return_fwhm=False):
     """
     Compute the axial-vector spectral function.
 
@@ -895,10 +899,11 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
         branch: chiral solution to use where there are several ('stable', 'broken', 'restored')
         expected_peaks: ignored (kept for the old interface)
         load_if_exists: load a cached spectrum computed with the same parameters and settings
+        return_fwhm: also return the FWHM of each peak (MeV, aligned with peakws; NaN where
+            the half maximum is not reached) as a seventh element
 
     Returns:
-        Tuple of (ws, BAs, peakws, peakBAs, mug, sigma). The FWHM of each peak (MeV,
-        aligned with peakws) is in the module global last_peak_fwhm.
+        Tuple of (ws, BAs, peakws, peakBAs, mug, sigma), plus peak_fwhm if return_fwhm.
     """
     global T, mu, mq, mq_tolerance, wi, wf, wcount, wresolution, chi_interp, last_used_cache, last_peak_fwhm
 
@@ -923,7 +928,8 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
             last_used_cache = True
             if show_plot:
                 plot_results(ws, BAs, peakws, peakBAs, mug, T, mu, mq, show_plot, lambda1=lambda1_value)
-            return (ws, BAs, peakws, peakBAs, mug, cached_sigma)
+            result = (ws, BAs, peakws, peakBAs, mug, cached_sigma)
+            return result + (last_peak_fwhm.copy(),) if return_fwhm else result
 
     print(f"Computing axial vector spectral function with parameters:")
     print(f"T = {T} MeV, μ = {mu} MeV, m_q = {mq}, λ₁ = {lambda1_value}, γ = {gamma_value}, λ₄ = {lambda4_value}")
@@ -942,7 +948,8 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
     save_data(ws, BAs, peakws, peakBAs, mug, T, mu, mq, lambda1, sigma, gamma_value, lambda4_value, settings,
               peak_fwhm=last_peak_fwhm)
     plot_results(ws, BAs, peakws, peakBAs, mug, T, mu, mq, show_plot, lambda1=lambda1_value)
-    return (ws, BAs, peakws, peakBAs, mug, sigma)
+    result = (ws, BAs, peakws, peakBAs, mug, sigma)
+    return result + (last_peak_fwhm.copy(),) if return_fwhm else result
 
 if __name__ == "__main__":
     import argparse

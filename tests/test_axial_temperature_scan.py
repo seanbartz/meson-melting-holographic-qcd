@@ -22,14 +22,13 @@ def test_peak_fwhm_round_trips_through_the_cache(tmp_path, monkeypatch):
     np.testing.assert_array_equal(A.last_peak_fwhm, [12.5, np.nan])
 
 
-def test_cache_without_fwhm_column_gives_nan_widths(tmp_path, monkeypatch):
+def test_cache_without_fwhm_column_is_recomputed(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     A.save_data(np.array([1000.0]), np.array([1 - 1j]), np.array([1000.0]), np.array([1 - 1j]),
                 440.0, 60.0, 0.0, MQ, LAM1)
     _, _, peaks_fn, _ = A._spectral_data_paths(60.0, 0.0, MQ, LAM1)
     pd.read_csv(peaks_fn).drop(columns=['peak_fwhm']).to_csv(peaks_fn, index=False)
-    assert A.load_cached_data(60.0, 0.0, MQ, LAM1) is not None
-    assert len(A.last_peak_fwhm) == 1 and np.isnan(A.last_peak_fwhm[0])
+    assert A.load_cached_data(60.0, 0.0, MQ, LAM1) is None
 
 
 def test_save_data_rejects_misaligned_widths(tmp_path, monkeypatch):
@@ -64,3 +63,16 @@ def test_peak_plot_shows_every_mode(tmp_path):
     assert os.path.exists(out)
     assert plt.gca().get_ylim()[1] > 28.3
     plt.close('all')
+
+
+def test_main_returns_widths_from_cache(tmp_path, monkeypatch):
+    """main(return_fwhm=True) hands the widths back with the peaks, also from the cache."""
+    monkeypatch.chdir(tmp_path)
+    settings = {'ui': 1e-2, 'uf': 1 - 1e-4, 'wi': 700, 'wf': 2400, 'wcount': 1700, 'branch': 'stable',
+                'wresolution': 0.01, 'mq_tolerance': 0.01}
+    A.save_data(np.array([1000.0, 1100.0]), np.array([1 - 1j, 2 - 2j]), np.array([1100.0]),
+                np.array([2 - 2j]), 440.0, 60.0, 0.0, MQ, LAM1, settings=settings, peak_fwhm=[7.0])
+    out = A.main(T_value=60.0, show_plot=False, load_if_exists=True, return_fwhm=True)
+    assert A.last_used_cache and len(out) == 7
+    np.testing.assert_array_equal(out[6], [7.0])
+    assert len(A.main(T_value=60.0, show_plot=False, load_if_exists=True)) == 6

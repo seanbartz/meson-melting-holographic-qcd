@@ -387,7 +387,7 @@ def run_axial_temperature_scan(t_min, t_max, t_step, mu_value=0, mq_value=9, lam
         
         try:
             # Run the calculation using the main function with specified parameters
-            ws, BAs, peakws, peakBAs, mug, _ = axial_spectra.main(
+            ws, BAs, peakws, peakBAs, mug, _, peak_fwhm = axial_spectra.main(
                 T_value=temp,
                 mu_value=mu_value,
                 mq_value=mq_value,
@@ -396,7 +396,8 @@ def run_axial_temperature_scan(t_min, t_max, t_step, mu_value=0, mq_value=9, lam
                 wf_value=wf_value,
                 wcount_value=wcount_value,
                 show_plot=False,  # Don't show plots during batch processing
-                load_if_exists=load_if_exists
+                load_if_exists=load_if_exists,
+                return_fwhm=True
             )
             
             # Save spectrum plot for this temperature unless cached
@@ -405,7 +406,7 @@ def run_axial_temperature_scan(t_min, t_max, t_step, mu_value=0, mq_value=9, lam
             
             # Clean the peaks data to remove duplicates within 5 MeV of each other
             cleaned_peakws, cleaned_peakBAs, cleaned_widths = clean_peaks_data(
-                peakws, peakBAs, omega_threshold=5.0, peak_widths=axial_spectra.last_peak_fwhm)
+                peakws, peakBAs, omega_threshold=5.0, peak_widths=peak_fwhm)
             
             # Add peaks to summary data
             for j, peak_w in enumerate(cleaned_peakws):
