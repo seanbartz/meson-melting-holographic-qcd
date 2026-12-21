@@ -24,6 +24,7 @@ import datetime
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -113,7 +114,7 @@ def save_result(name, sources, note=None, force=False, results_dir=RESULTS_DIR,
         'git_commit': git['commit'],
         'git_branch': git['branch'],
         'uncommitted_changes': git['dirty'],
-        'command': ' '.join(sys.argv),
+        'command': shlex.join([os.path.basename(sys.executable)] + sys.argv),
         'sources': {base: os.path.relpath(os.path.abspath(src), repo_root)
                     for src, base in zip(sources, basenames)},
         'note': note,
