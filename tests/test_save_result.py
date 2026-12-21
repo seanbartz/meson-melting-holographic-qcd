@@ -137,3 +137,25 @@ def test_failed_save_leaves_nothing_behind(tmp_path, monkeypatch):
 def test_staging_folders_are_ignored():
     r = subprocess.run(['git', 'check-ignore', '-q', '--no-index', 'results/.2026-01-02_demo.abc/a.csv'], cwd=REPO)
     assert r.returncode == 0
+
+
+def test_reserved_names_are_refused(tmp_path):
+    for reserved in S.RESERVED_NAMES:
+        f = tmp_path / reserved
+        f.write_text('mine')
+        with pytest.raises(ValueError):
+            S.save_result('r', [str(f)], results_dir=str(tmp_path / 'results'), force=True)
+    assert not (tmp_path / 'results').exists()   # refused before anything is written
+
+
+def test_size_limit_covers_symlinked_directories(tmp_path, monkeypatch):
+    big = tmp_path / 'elsewhere'
+    big.mkdir()
+    (big / 'huge.csv').write_text('x' * 100)
+    src = tmp_path / 'scan'
+    src.mkdir()
+    (src / 'small.csv').write_text('x')
+    os.symlink(big, src / 'linked')
+    monkeypatch.setattr(S, 'MAX_FILE_BYTES', 10)
+    with pytest.raises(ValueError, match='huge.csv'):
+        S.save_result('r', [str(src)], results_dir=str(tmp_path / 'results'))

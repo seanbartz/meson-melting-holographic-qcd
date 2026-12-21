@@ -35,6 +35,8 @@ RESULTS_DIR = os.path.join(REPO_ROOT, 'results')
 # Files above this size are refused unless --force: large data belongs in a
 # GitHub release or Zenodo, not in git history.
 MAX_FILE_BYTES = 5 * 1024 * 1024
+# Names save_result writes itself; a source with one of them would be overwritten.
+RESERVED_NAMES = ('provenance.json', 'uncommitted.patch')
 
 
 def _git(*args, cwd=REPO_ROOT, strip=True):
@@ -74,7 +76,8 @@ def _files_under(path):
     """Every file under path (path itself if it is a file)."""
     if os.path.isfile(path):
         return [path]
-    return [os.path.join(d, f) for d, _, files in os.walk(path) for f in files]
+    # followlinks: copytree copies the contents of symlinked directories, so check them too
+    return [os.path.join(d, f) for d, _, files in os.walk(path, followlinks=True) for f in files]
 
 
 def save_result(name, sources, note=None, force=False, results_dir=RESULTS_DIR,
@@ -97,6 +100,9 @@ def save_result(name, sources, note=None, force=False, results_dir=RESULTS_DIR,
     basenames = [os.path.basename(os.path.normpath(s)) for s in sources]
     if len(set(basenames)) != len(basenames):
         raise ValueError(f"two sources share a base name: {basenames}")
+    reserved = [b for b in basenames if b in RESERVED_NAMES]
+    if reserved:
+        raise ValueError(f"source names {reserved} are written by save_result itself; rename them first")
     if not force:
         big = [f for s in sources for f in _files_under(s) if os.path.getsize(f) > MAX_FILE_BYTES]
         if big:
