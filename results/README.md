@@ -21,7 +21,8 @@ This copies the files into `results/<YYYY-MM-DD>_<name>/` and writes `provenance
 | field | meaning |
 |---|---|
 | `git_commit`, `git_branch` | code that produced the files |
-| `uncommitted_changes` | `true` if tracked files had uncommitted edits; the diff is saved as `uncommitted.patch` |
+| `uncommitted_changes` | `true` if there were uncommitted edits or untracked files; edits to tracked files are saved as `uncommitted.patch` |
+| `untracked_files` | untracked (non-ignored) files, e.g. a new script, which a checkout of `git_commit` would not have |
 | `saved_at`, `command` | when and how the result was saved |
 | `sources` | where each file came from |
 | `note` | what the result is |
@@ -32,7 +33,7 @@ one) and rerun with the parameters saved alongside it.
 ## Conventions
 
 - Commit the code first, then save the result, so `uncommitted_changes` is `false`.
-  Untracked scripts are not captured in the patch.
+  Untracked files are only listed, not saved.
 - Save the parameters with the data (`scan_parameters.txt`, `*_params_*.csv`).
 - Results are never overwritten: a rerun gets a new name or date, so old and new can be compared.
   `--force` replaces one deliberately.

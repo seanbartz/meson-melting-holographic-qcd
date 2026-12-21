@@ -100,3 +100,5 @@ Meson Melting Paper/
 # overrides the *.csv / *.png / *.pdf / data/ / plots/ rules above.
 !results/
 !results/**
+# ...except save_result.py's temporary staging folders
+results/.*
