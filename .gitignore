@@ -94,3 +94,11 @@ Meson Melting Paper/
 *~
 *.bak
 *.backup
+
+# Curated results ARE tracked: finished outputs copied in with save_result.py,
+# each with provenance.json (see results/README.md). This must stay last so it
+# overrides the *.csv / *.png / *.pdf / data/ / plots/ rules above.
+!results/
+!results/**
+# ...except save_result.py's temporary staging folders
+results/.*

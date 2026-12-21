@@ -1,0 +1,15 @@
+{
+  "name": "axial_T_scan_mu0",
+  "saved_at": "2026-12-21T04:42:10+00:00",
+  "git_commit": "784cf9805b45b12aaacc31c33eadb291758aa67b",
+  "git_branch": "claude/kind-gates-0ciwr6",
+  "uncommitted_changes": false,
+  "command": "python save_result.py axial_T_scan_mu0 mu_g_440/axial_temperature_scan/axial_temperature_scan_summary.csv mu_g_440/axial_temperature_scan/axial_peak_positions_vs_temperature.pdf mu_g_440/axial_temperature_scan/axial_peak_positions_vs_temperature.png mu_g_440/axial_temperature_scan/scan_parameters.txt --note 'Default axial temperature scan (T = 10-55 MeV, mu = 0, mq = 9, lambda1 = 7.438). width = FWHM in MeV, NaN where the half maximum is not reached. Ground-state peak agrees with the quasinormal mode to < 0.1 MeV at every T; modes 2-3 agree for T <= 25 MeV; for T >= 30 MeV the second peak is a broad bump, not a mode (see PR #14).'",
+  "sources": {
+    "axial_temperature_scan_summary.csv": "mu_g_440/axial_temperature_scan/axial_temperature_scan_summary.csv",
+    "axial_peak_positions_vs_temperature.pdf": "mu_g_440/axial_temperature_scan/axial_peak_positions_vs_temperature.pdf",
+    "axial_peak_positions_vs_temperature.png": "mu_g_440/axial_temperature_scan/axial_peak_positions_vs_temperature.png",
+    "scan_parameters.txt": "mu_g_440/axial_temperature_scan/scan_parameters.txt"
+  },
+  "note": "Default axial temperature scan (T = 10-55 MeV, mu = 0, mq = 9, lambda1 = 7.438). width = FWHM in MeV, NaN where the half maximum is not reached. Ground-state peak agrees with the quasinormal mode to < 0.1 MeV at every T; modes 2-3 agree for T <= 25 MeV; for T >= 30 MeV the second peak is a broad bump, not a mode (see PR #14)."
+}
