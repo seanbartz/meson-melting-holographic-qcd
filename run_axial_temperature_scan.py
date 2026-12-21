@@ -14,7 +14,7 @@ import matplotlib.ticker as ticker
 from scipy.interpolate import interp1d
 import pandas as pd
 
-def clean_peaks_data(peakws, peakBAs, omega_threshold=5.0):
+def clean_peaks_data(peakws, peakBAs, omega_threshold=5.0, peak_widths=None):
     """
     Clean peaks data by removing duplicate peaks within threshold MeV of each other.
     Keep only the peak with the largest spectral function value.
@@ -23,18 +23,23 @@ def clean_peaks_data(peakws, peakBAs, omega_threshold=5.0):
         peakws: Array of peak omega values
         peakBAs: Array of peak spectral function values
         omega_threshold: Threshold in MeV to consider peaks as duplicates
+        peak_widths: Optional array of peak widths aligned with peakws
     
     Returns:
-        cleaned_peakws, cleaned_peakBAs: Arrays with duplicates removed
+        cleaned_peakws, cleaned_peakBAs: Arrays with duplicates removed, sorted by omega,
+        followed by cleaned_widths (aligned with them) when peak_widths is given
     """
-    if len(peakws) <= 1:
-        # No duplicates possible with 0 or 1 peak
-        return peakws, peakBAs
+    peakws = np.asarray(peakws)
+    peakBAs = np.asarray(peakBAs)
+    widths = None if peak_widths is None else np.asarray(peak_widths, dtype=float)
+    if widths is not None and len(widths) != len(peakws):
+        raise ValueError(f"peak_widths has {len(widths)} entries for {len(peakws)} peaks")
     
     # Sort peaks by omega
     sort_indices = np.argsort(peakws)
     sorted_peakws = peakws[sort_indices]
     sorted_peakBAs = peakBAs[sort_indices]
+    sorted_widths = None if widths is None else widths[sort_indices]
     
     # Group peaks that are within omega_threshold MeV of each other
     groups = []
@@ -50,26 +55,20 @@ def clean_peaks_data(peakws, peakBAs, omega_threshold=5.0):
             current_group = [i]
     
     # Add the last group
-    if current_group:
+    if len(sorted_peakws) and current_group:
         groups.append(current_group)
     
     # For each group, keep only the peak with the highest spectral function value
-    cleaned_peakws = []
-    cleaned_peakBAs = []
-    
+    keep = []
     for group in groups:
-        if len(group) == 1:
-            # No duplicates in this group
-            cleaned_peakws.append(sorted_peakws[group[0]])
-            cleaned_peakBAs.append(sorted_peakBAs[group[0]])
-        else:
-            # Find the peak with the highest spectral function value in this group
-            spectral_values = [np.abs(np.imag(sorted_peakBAs[i])) for i in group]
-            best_idx = group[np.argmax(spectral_values)]
-            cleaned_peakws.append(sorted_peakws[best_idx])
-            cleaned_peakBAs.append(sorted_peakBAs[best_idx])
+        # Keep the peak with the highest spectral function value in each group
+        spectral_values = [np.abs(np.imag(sorted_peakBAs[i])) for i in group]
+        keep.append(group[int(np.argmax(spectral_values))])
+    keep = np.array(keep, dtype=int)
     
-    return np.array(cleaned_peakws), np.array(cleaned_peakBAs)
+    if sorted_widths is None:
+        return sorted_peakws[keep], sorted_peakBAs[keep]
+    return sorted_peakws[keep], sorted_peakBAs[keep], sorted_widths[keep]
 
 def track_peaks_across_temperatures(df):
     """
@@ -237,10 +236,13 @@ def plot_peaks_vs_temperature(summary_df, output_file):
     plt.grid(True, linestyle='--', alpha=0.7)
     ax = plt.gca()
     
-    # Fixed y-axis ticks at multiples of 4 up to 24
-    y_ticks = np.arange(0, 25, 4)
-    ax.yaxis.set_major_locator(ticker.FixedLocator(y_ticks))
-    ax.yaxis.set_minor_locator(ticker.MultipleLocator(1))
+    # y-axis from 0 to just above the highest peak, so no mode is clipped
+    y_values = df['peak_omega_squared_dimensionless'].to_numpy(dtype=float)
+    y_values = y_values[np.isfinite(y_values)]
+    y_max = 1.05*y_values.max() if len(y_values) else 1.0
+    plt.ylim(0, y_max)
+    ax.yaxis.set_major_locator(ticker.MaxNLocator(nbins=8, steps=[1, 2, 4, 5, 10]))
+    ax.yaxis.set_minor_locator(ticker.AutoMinorLocator())
     
     # Configure grid
     ax.grid(which='major', axis='y', linestyle='-', linewidth=0.8, alpha=0.7)
@@ -256,10 +258,7 @@ def plot_peaks_vs_temperature(summary_df, output_file):
         handles = [handles[i] for i in selected_indices]
         labels = [labels[i] for i in selected_indices]
     
-    plt.legend(handles, labels, loc='upper right', fontsize=12, ncol=2)
-    
-    # Set fixed y-axis limits
-    plt.ylim(0, 24)
+    plt.legend(handles, labels, loc='best', fontsize=12, ncol=2)
     
     # Save the plot
     plt.savefig(output_file, dpi=300, bbox_inches='tight')
@@ -405,7 +404,8 @@ def run_axial_temperature_scan(t_min, t_max, t_step, mu_value=0, mq_value=9, lam
                 save_spectrum_plot(ws, BAs, peakws, peakBAs, mug, temp, mu_value, mq_value, scan_dir)
             
             # Clean the peaks data to remove duplicates within 5 MeV of each other
-            cleaned_peakws, cleaned_peakBAs = clean_peaks_data(peakws, peakBAs, omega_threshold=5.0)
+            cleaned_peakws, cleaned_peakBAs, cleaned_widths = clean_peaks_data(
+                peakws, peakBAs, omega_threshold=5.0, peak_widths=axial_spectra.last_peak_fwhm)
             
             # Add peaks to summary data
             for j, peak_w in enumerate(cleaned_peakws):
@@ -420,7 +420,7 @@ def run_axial_temperature_scan(t_min, t_max, t_step, mu_value=0, mq_value=9, lam
                     'chemical_potential': mu_value,
                     'quark_mass': mq_value,
                     'lambda1': lambda1_value,
-                    'width': None  # Placeholder for width, will be calculated later if needed
+                    'width': cleaned_widths[j]  # FWHM in MeV of |Im G|/omega^2 (NaN if unresolved)
                 })
             
             # Report completion time

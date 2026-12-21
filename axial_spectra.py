@@ -32,6 +32,8 @@ ucount = 1000
 chi_interp = None
 # Track whether the most recent run loaded cached data
 last_used_cache = False
+# FWHM (MeV) of each peak of the most recent run, aligned with its peakws (NaN where unresolved)
+last_peak_fwhm = np.array([])
 
 #Blackness function. Returns f(u) and f'(u) as a list
 def f(u, Q):
@@ -647,10 +649,11 @@ def calculate_data(wi, wf, wcount, wresolution, ui, uf, g5, zh, mq, mug, zeta, s
       the grid is never refined globally;
     * peaks closer than 10 MeV are no longer merged (near-degenerate peaks are physics).
     ``expected_peaks`` is accepted for the old interface and ignored.
-    Returns (ws, BAs, peakws, peakBAs), sorted by frequency.
+    Returns (ws, BAs, peakws, peakBAs), sorted by frequency. The FWHM of each peak
+    (NaN where the half maximum is not reached) is left in the module global last_peak_fwhm.
     """
     from meson_spectra import refine_peaks
-    global chi_interp
+    global chi_interp, last_peak_fwhm
     if chi_interp is None:
         raise RuntimeError("chi_interp not initialized: call initialize_chiral_field first")
     chi = chi_interp
@@ -673,6 +676,7 @@ def calculate_data(wi, wf, wcount, wresolution, ui, uf, g5, zh, mq, mug, zeta, s
 
     peaks = refine_peaks(ws, np.abs(np.imag(BAs))/ws**2, normalized, rel_prominence, tol=wresolution)
     peakws = np.array([p['omega'] for p in peaks])
+    last_peak_fwhm = np.array([p['fwhm'] for p in peaks], dtype=float)
     peakBAs = np.array([BA(ui, uf, w, *args[2:], chi_func=chi) for w in peakws], dtype=complex)
     print(f"Peaks found: {len(peakws)} at {[round(w, 2) for w in peakws]} MeV")
     for p in peaks:
@@ -784,6 +788,7 @@ def load_cached_data(T, mu, mq, lambda1, gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DE
     spectral solver (SPECTRAL_SOLVER_VERSION and chiral SOLVER_SCHEME in the params file)
     and, if ``settings`` is given (dict with any of ui, uf, wi, wf, wcount, branch), were
     computed with the same settings.  Returns (ws, BAs, peakws, peakBAs, mug, sigma) or None.
+    The cached peak widths are left in last_peak_fwhm (NaN for caches written without them).
     """
     data_dir, spectral_filename, peaks_filename, params_filename = _spectral_data_paths(T, mu, mq, lambda1, gamma, lambda4)
     if not all(os.path.exists(fn) for fn in (spectral_filename, peaks_filename, params_filename)):
@@ -810,14 +815,23 @@ def load_cached_data(T, mu, mq, lambda1, gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DE
     BAs = spectral_data['spectral_function_real'].to_numpy() + 1j * spectral_data['spectral_function_imag'].to_numpy()
     peakws = peaks_data['peak_omega'].to_numpy()
     peakBAs = peaks_data['peak_spectral_function_real'].to_numpy() + 1j * peaks_data['peak_spectral_function_imag'].to_numpy()
+    global last_peak_fwhm
+    last_peak_fwhm = (peaks_data['peak_fwhm'].to_numpy(dtype=float) if 'peak_fwhm' in peaks_data
+                      else np.full(len(peakws), np.nan))
 
     mug = float(params_data['mu_g'].iloc[0])
     sigma = float(params_data['sigma'].iloc[0]) if 'sigma' in params_data else np.nan
     return ws, BAs, peakws, peakBAs, mug, sigma
 
 def save_data(ws, BAs, peakws, peakBAs, mug, T, mu, mq, lambda1, sigma=np.nan,
-              gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DEFAULT, settings=None):
-    """Save the spectrum, its peaks and every parameter of the run (params file) as CSV."""
+              gamma=GAMMA_DEFAULT, lambda4=LAMBDA4_DEFAULT, settings=None, peak_fwhm=None):
+    """Save the spectrum, its peaks and every parameter of the run (params file) as CSV.
+
+    ``peak_fwhm`` (MeV, aligned with ``peakws``) is written as the peak_fwhm column; NaN if omitted.
+    """
+    peak_fwhm = np.full(len(peakws), np.nan) if peak_fwhm is None else np.asarray(peak_fwhm, dtype=float)
+    if len(peak_fwhm) != len(peakws):
+        raise ValueError(f"peak_fwhm has {len(peak_fwhm)} entries for {len(peakws)} peaks")
     data_dir, spectral_filename, peaks_filename, params_filename = _spectral_data_paths(T, mu, mq, lambda1, gamma, lambda4)
     os.makedirs(data_dir, exist_ok=True)
 
@@ -835,7 +849,8 @@ def save_data(ws, BAs, peakws, peakBAs, mug, T, mu, mq, lambda1, sigma=np.nan,
         'peak_omega_squared_dimensionless': (peakws/mug)**2,
         'peak_spectral_function_real': np.real(peakBAs),
         'peak_spectral_function_imag': np.imag(peakBAs),
-        'peak_spectral_function_abs': np.abs(np.imag(peakBAs))
+        'peak_spectral_function_abs': np.abs(np.imag(peakBAs)),
+        'peak_fwhm': peak_fwhm
     })
     peaks_data.to_csv(peaks_filename, index=False)
     print(f"Peaks data saved to {peaks_filename}")
@@ -882,9 +897,10 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
         load_if_exists: load a cached spectrum computed with the same parameters and settings
 
     Returns:
-        Tuple of (ws, BAs, peakws, peakBAs, mug, sigma)
+        Tuple of (ws, BAs, peakws, peakBAs, mug, sigma). The FWHM of each peak (MeV,
+        aligned with peakws) is in the module global last_peak_fwhm.
     """
-    global T, mu, mq, mq_tolerance, wi, wf, wcount, wresolution, chi_interp, last_used_cache
+    global T, mu, mq, mq_tolerance, wi, wf, wcount, wresolution, chi_interp, last_used_cache, last_peak_fwhm
 
     T = T_value
     mu = mu_value
@@ -898,6 +914,7 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
                 'wresolution': wresolution_value, 'mq_tolerance': mq_tolerance_value}
 
     last_used_cache = False
+    last_peak_fwhm = np.array([])
     if load_if_exists:
         cached = load_cached_data(T, mu, mq, lambda1_value, gamma_value, lambda4_value, settings)
         if cached is not None:
@@ -922,7 +939,8 @@ def main(T_value=17, mu_value=0, mq_value=9, lambda1_value=7.438,
     ws, BAs, peakws, peakBAs = calculate_data(wi, wf, wcount, wresolution, ui_value, uf_value, g5, zh, mq, mug, zeta,
                                               sigma, Q, lambda1, lambda3, lambda4, expected_peaks)
 
-    save_data(ws, BAs, peakws, peakBAs, mug, T, mu, mq, lambda1, sigma, gamma_value, lambda4_value, settings)
+    save_data(ws, BAs, peakws, peakBAs, mug, T, mu, mq, lambda1, sigma, gamma_value, lambda4_value, settings,
+              peak_fwhm=last_peak_fwhm)
     plot_results(ws, BAs, peakws, peakBAs, mug, T, mu, mq, show_plot, lambda1=lambda1_value)
     return (ws, BAs, peakws, peakBAs, mug, sigma)
 
