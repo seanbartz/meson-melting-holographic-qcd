@@ -168,6 +168,17 @@ mu_g_440/
     └── sigma_calculations_backup_*.csv # Timestamped backups
 ```
 
+These folders are ignored by git: the code regenerates them.
+
+**Curated results (tracked by git):** outputs that a paper, a talk or a later
+comparison depends on are copied into `results/` with `save_result.py`, which
+records the git commit and parameters that produced them:
+```bash
+python save_result.py axial_T_scan_mu0 mu_g_440/axial_temperature_scan/axial_temperature_scan_summary.csv \
+    mu_g_440/axial_temperature_scan/scan_parameters.txt --note "default axial scan, mu = 0"
+```
+See [results/README.md](results/README.md).
+
 ## Dependencies
 
 - `numpy` - Numerical computations
